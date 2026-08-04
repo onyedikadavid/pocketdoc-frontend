@@ -132,7 +132,8 @@ export default function ScannerPage() {
             </div>
             <div>
               <p className="font-display text-lg font-medium text-ink-900">Analyzing your photo…</p>
-              <p className="mt-1 text-sm text-ink-700/60">Running your EfficientNetB0 classifier</p>
+              <p className="mt-1 text-sm text-ink-700/60">PocketDoc is doing what it <br />
+               does best — analyzing your image, please wait…</p>
             </div>
           </Card>
         )}
