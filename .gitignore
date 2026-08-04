@@ -24,3 +24,5 @@ out/
 # System/IDE files
 .DS_Store
 *.pem
+.vercel
+.env*
