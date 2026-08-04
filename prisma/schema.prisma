@@ -1,0 +1,209 @@
+// PocketDoc — Prisma schema
+// Run `npx prisma migrate dev` after setting DATABASE_URL in .env
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  PHARMACY
+  ADMIN
+}
+
+enum TriageLevel {
+  LOW
+  MODERATE
+  URGENT
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ConsultationType {
+  CHAT
+  VIDEO
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+enum PrescriptionStatus {
+  ACTIVE
+  FULFILLED
+  EXPIRED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  passwordHash  String
+  role          Role
+  avatarUrl     String?
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  patientProfile  PatientProfile?
+  doctorProfile   DoctorProfile?
+  pharmacyProfile PharmacyProfile?
+}
+
+model PatientProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  age               Int?
+  gender            String?
+  allergies         String[]
+  chronicConditions String[]
+  emergencyContact  String?
+  emergencyPhone    String?
+  onboardingDone    Boolean  @default(false)
+
+  scans         Scan[]
+  appointments  Appointment[]
+  prescriptions Prescription[]
+  orders        Order[]
+  documents     MedicalDocument[]
+}
+
+model DoctorProfile {
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialty    String
+  licenseNo    String
+  bio          String?
+  yearsExp     Int     @default(0)
+  rating       Float   @default(0)
+  reviewCount  Int     @default(0)
+  consultFee   Int     @default(0)
+  verified     Boolean @default(false)
+  available    Boolean @default(true)
+
+  appointments  Appointment[]
+  prescriptions Prescription[]
+}
+
+model PharmacyProfile {
+  id           String  @id @default(cuid())
+  userId       String  @unique
+  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storeName    String
+  address      String
+  licenseNo    String
+  verified     Boolean @default(false)
+
+  orders Order[]
+}
+
+model Scan {
+  id          String      @id @default(cuid())
+  patientId   String
+  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  imageUrl    String
+  // Response from the external AI model service (see AI_MODEL_API_URL)
+  predictions Json
+  triageLevel TriageLevel
+  notes       String?
+  createdAt   DateTime    @default(now())
+}
+
+model Appointment {
+  id           String            @id @default(cuid())
+  patientId    String
+  patient      PatientProfile    @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId     String
+  doctor       DoctorProfile     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  type         ConsultationType
+  status       AppointmentStatus @default(PENDING)
+  scheduledAt  DateTime
+  fee          Int
+  reason       String?
+  createdAt    DateTime          @default(now())
+
+  consultation Consultation?
+}
+
+model Consultation {
+  id            String      @id @default(cuid())
+  appointmentId String      @unique
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  summary       String?
+  messages      Json?
+  startedAt     DateTime?
+  endedAt       DateTime?
+
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+}
+
+model Prescription {
+  id             String              @id @default(cuid())
+  patientId      String
+  patient        PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  doctorId       String
+  doctor         DoctorProfile       @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  consultationId String?
+  consultation   Consultation?       @relation(fields: [consultationId], references: [id])
+  medications    Json
+  status         PrescriptionStatus  @default(ACTIVE)
+  issuedAt       DateTime            @default(now())
+  expiresAt      DateTime?
+
+  order Order?
+}
+
+model LabOrder {
+  id             String       @id @default(cuid())
+  consultationId String
+  consultation   Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  testName       String
+  instructions   String?
+  status         String       @default("ordered")
+  createdAt      DateTime     @default(now())
+}
+
+model Order {
+  id             String          @id @default(cuid())
+  patientId      String
+  patient        PatientProfile  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  pharmacyId     String?
+  pharmacy       PharmacyProfile? @relation(fields: [pharmacyId], references: [id])
+  prescriptionId String?         @unique
+  prescription   Prescription?   @relation(fields: [prescriptionId], references: [id])
+  items          Json
+  total          Int
+  status         OrderStatus     @default(PENDING)
+  deliveryAddress String
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model MedicalDocument {
+  id        String         @id @default(cuid())
+  patientId String
+  patient   PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  title     String
+  fileUrl   String
+  type      String
+  createdAt DateTime       @default(now())
+}

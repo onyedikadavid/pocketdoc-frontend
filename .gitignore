@@ -1,0 +1,26 @@
+node_modules
+.next
+.env
+.env.local
+out
+build
+*.log
+.DS_Store
+next-env.d.ts
+
+
+#this is just me taking extra messures here to be sure that sensitive file does not make to github
+# Dependencies
+node_modules/
+
+# Next.js build outputs
+.next/
+out/
+
+# Environment files & secrets
+.env
+.env*.local
+
+# System/IDE files
+.DS_Store
+*.pem
