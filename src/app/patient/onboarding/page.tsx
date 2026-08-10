@@ -29,6 +29,8 @@ export default function OnboardingPage() {
     contactName: "",
     contactPhone: "",
   });
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const totalSteps = 3;
 
@@ -146,13 +148,44 @@ export default function OnboardingPage() {
               </div>
             </div>
 
+            {saveError && <p className="mt-4 text-sm font-medium text-coral-600">{saveError}</p>}
+
             <Button
               variant="primary"
               size="lg"
               className="mt-8 w-full"
-              onClick={() => router.push("/patient/dashboard")}
+              disabled={saving}
+              onClick={async () => {
+                setSaving(true);
+                setSaveError("");
+                try {
+                  const res = await fetch("/api/patient/profile", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      age: form.age,
+                      gender: form.gender,
+                      allergies: form.allergies,
+                      chronicConditions: form.chronic,
+                      emergencyContact: form.contactName,
+                      emergencyPhone: form.contactPhone,
+                      onboardingDone: true,
+                    }),
+                  });
+                  if (!res.ok) {
+                    const data = await res.json();
+                    setSaveError(data.error ?? "Could not save your profile.");
+                    return;
+                  }
+                  router.push("/patient/dashboard");
+                } catch {
+                  setSaveError("Something went wrong. Try again.");
+                } finally {
+                  setSaving(false);
+                }
+              }}
             >
-              <Check size={16} /> Finish setup
+              <Check size={16} /> {saving ? "Saving..." : "Finish setup"}
             </Button>
           </div>
         )}

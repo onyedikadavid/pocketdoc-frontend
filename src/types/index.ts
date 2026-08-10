@@ -1,5 +1,19 @@
 export type TriageLevel = "low" | "moderate" | "urgent";
 
+// Raw shape returned by the FastAPI /predict endpoint (via /api/scan).
+export interface ModelPrediction {
+  class_name: string;
+  confidence: number;
+}
+
+export interface ModelScanResponse {
+  success: boolean;
+  top_prediction: ModelPrediction;
+  top_3_predictions: ModelPrediction[];
+  triage_level: string; // e.g. "Low Risk" | "Moderate Risk" | "Urgent"
+  error?: string;
+}
+
 export interface Doctor {
   id: string;
   name: string;

@@ -69,18 +69,40 @@ Visit `http://localhost:3000`.
 
 ## What's real vs. stubbed
 
+As of this build, the app is wired end-to-end to your Neon Postgres database — no more
+mock data. Every read/write below is a real Prisma query.
+
 | Feature | Status |
 |---|---|
-| All screens/navigation across Patient, Doctor, Pharmacy portals | Built, functional |
-| AI Skin Scanner UI (upload, guidelines, processing, results) | Built, functional |
-| AI Skin Scanner backend | Proxies to **your** `AI_MODEL_API_URL` — connect your model |
-| Prisma schema | Complete, matches PRD entities |
-| Doctor/appointment/prescription/order API routes | Written against Prisma, need a live `DATABASE_URL` |
-| Auth (login/signup/role selection) | UI complete; forms currently redirect on submit — wire up real auth (NextAuth, Clerk, or your own) before going live |
-| Video calls | UI/controls built; not wired to Agora/Daily — swap the placeholder video tiles in `src/app/patient/consultation/[id]/page.tsx` and `src/app/doctor/consultation/[id]/page.tsx` for the real SDK |
-| Chat | UI built with local state; wire to Socket.io for real-time delivery |
-| Payments | Checkout UI built; no real payment processor connected |
-| Image storage | Scans currently preview from local file reads; connect Cloudinary/S3 for persistence |
+| Auth (signup/login/logout, role-gated middleware) | **Real.** Signed HTTP-only session cookie (`src/lib/session.ts`), scrypt password hashing (`src/lib/password.ts`), `src/middleware.ts` redirects unauthenticated/wrong-role visitors |
+| Doctor discovery + profile + booking | **Real.** Reads live `DoctorProfile` rows; booking creates a real `Appointment` |
+| Patient dashboard | **Real.** Upcoming appointment, recent scans, recent completed visits, active prescriptions — all live queries |
+| AI Skin Scanner | **Real UI + persistence.** Proxies to **your** `AI_MODEL_API_URL`; each result is saved to the `Scan` table for the logged-in patient (image stored as a base64 data URI in the DB for now — swap for Cloudinary/S3 once wired) |
+| Health records — Skin Log | **Real**, from the `Scan` table |
+| Health records — Account Settings | **Real.** Editable age/gender/allergies/chronic conditions/emergency contact, saved via `/api/patient/profile` |
+| Health records — Medical Documents | **Placeholder.** No file storage connected yet; UI shows the intended layout with sample rows |
+| Patient onboarding | **Real.** Saves the medical profile via `/api/patient/profile` instead of just clicking through |
+| Doctor dashboard | **Real.** Schedule, pending requests, monthly earnings, rating — all from live `Appointment`/`DoctorProfile` data |
+| Doctor consultation workspace | **Real.** Loads the real patient (allergies, conditions, latest AI scan); the prescription builder writes a real `Prescription`, `LabOrder`(s), and `Consultation` row, and marks the appointment `COMPLETED` |
+| Patient consultation workspace | **Real data, UI-only live parts.** Loads the real appointment/doctor; shows the real visit summary + prescription once the doctor completes it. Chat/video panes are still local-state UI (see below) |
+| E-Pharmacy — Prescriptions / Checkout / Tracking | **Real.** Checkout creates a real `Order` from an active prescription (flat placeholder pricing — see `src/app/api/orders/route.ts`); tracking reads real order status |
+| Pharmacy portal | **Real.** Single-pharmacy-network demo: any pharmacy account sees the full order board (`PENDING → PROCESSING → DISPATCHED`) and can advance status, which patients see reflected in their own tracking view |
+| Video calls | UI/controls built; **not** wired to Agora/Daily — swap the placeholder video tiles in `src/components/patient/consultation-client.tsx` and `src/components/doctor/consultation-client.tsx` for the real SDK |
+| Chat | UI built with local component state; **not** wired to Socket.io — messages don't persist or reach the other party in real time yet |
+| Payments | Checkout UI built and creates a real order; **no real payment processor** is charging a card |
+| Image storage | Scan photos are stored as base64 in Postgres as a stopgap; move to Cloudinary/S3 once those credentials are wired (`CLOUDINARY_*` are already in your `.env`, just unused) |
+
+### Seeding demo data
+
+Since doctor/pharmacy accounts have to sign up before they appear anywhere, run:
+
+```bash
+npx prisma db seed
+```
+
+This creates 4 demo doctors and 1 demo pharmacy (`Green Cross Pharmacy`) so `/patient/doctors`
+and the pharmacy portal have something in them immediately. Demo login password for all of
+them: `Doctor123!` — change it before this goes further than a demo.
 
 ## Structure
 

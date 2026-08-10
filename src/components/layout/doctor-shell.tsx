@@ -1,14 +1,22 @@
 import Link from "next/link";
 import { LayoutGrid, Video, Wallet, Stethoscope, Bell } from "lucide-react";
 import { Container } from "@/components/ui/container";
+import { LogoutButton } from "@/components/layout/logout-button";
 
 const navItems = [
   { href: "/doctor/dashboard", label: "Dashboard", icon: LayoutGrid },
-  { href: "/doctor/consultation/apt_1", label: "Consultation", icon: Video },
   { href: "/doctor/dashboard", label: "Earnings", icon: Wallet },
 ];
 
-export function DoctorShell({ children, active }: { children: React.ReactNode; active?: string }) {
+export function DoctorShell({
+  children,
+  active,
+  userName,
+}: {
+  children: React.ReactNode;
+  active?: string;
+  userName?: string;
+}) {
   return (
     <div className="min-h-screen bg-navy-900">
       <header className="sticky top-0 z-40 border-b border-white/10 bg-navy-900/95 backdrop-blur">
@@ -37,14 +45,11 @@ export function DoctorShell({ children, active }: { children: React.ReactNode; a
             ))}
           </nav>
           <div className="flex items-center gap-3">
+            {userName && <span className="hidden text-sm font-medium text-white/80 sm:inline">{userName}</span>}
             <button className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white">
               <Bell size={16} />
             </button>
-            <img
-              src="https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=64&h=64&fit=crop&crop=faces"
-              alt="Dr. Amara Chukwu"
-              className="h-9 w-9 rounded-full object-cover"
-            />
+            <LogoutButton light />
           </div>
         </Container>
       </header>

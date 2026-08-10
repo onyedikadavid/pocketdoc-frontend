@@ -15,9 +15,13 @@ import {
   Stethoscope,
   RefreshCcw,
 } from "lucide-react";
-import type { ScanPrediction, TriageLevel } from "@/types";
+import type { ModelPrediction } from "@/types";
 
 type Stage = "capture" | "processing" | "result" | "error";
+type Tone = "coral" | "amber" | "pine" | "neutral";
+
+// How long to wait for the model before giving up and showing a timeout error.
+const SCAN_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
 
 const guidelines = [
   { icon: Sun, text: "Use bright, even, natural light" },
@@ -25,50 +29,82 @@ const guidelines = [
   { icon: Focus, text: "Keep the area in sharp focus, fill the frame" },
 ];
 
-const triageCopy: Record<TriageLevel, { label: string; tone: "coral" | "amber" | "pine"; desc: string }> = {
-  low: { label: "Low urgency", tone: "pine", desc: "Monitor at home; consult a doctor if it persists or worsens." },
-  moderate: { label: "Moderate urgency", tone: "amber", desc: "Worth a specialist review within the next few days." },
-  urgent: { label: "Urgent", tone: "coral", desc: "We recommend consulting a dermatologist as soon as possible." },
-};
+// Normalizes whatever string your FastAPI sends (e.g. "Low Risk", "Urgent",
+// "High Risk") into a badge tone + short label, without hardcoding an exact
+// enum — safe even if your model's wording changes later.
+function triageDisplay(raw: string): { label: string; tone: Tone; desc: string } {
+  const s = raw.toLowerCase();
+  if (s.includes("urgent") || s.includes("high")) {
+    return {
+      label: raw,
+      tone: "coral",
+      desc: "We recommend consulting a dermatologist as soon as possible.",
+    };
+  }
+  if (s.includes("moderate") || s.includes("medium")) {
+    return {
+      label: raw,
+      tone: "amber",
+      desc: "Worth a specialist review within the next few days.",
+    };
+  }
+  if (s.includes("low")) {
+    return {
+      label: raw,
+      tone: "pine",
+      desc: "Monitor at home; consult a doctor if it persists or worsens.",
+    };
+  }
+  return { label: raw || "Unknown", tone: "neutral", desc: "Confirm this result with a specialist." };
+}
 
 export default function ScannerPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("capture");
   const [preview, setPreview] = useState<string | null>(null);
-  const [predictions, setPredictions] = useState<ScanPrediction[]>([]);
-  const [triage, setTriage] = useState<TriageLevel>("low");
+  const [predictions, setPredictions] = useState<ModelPrediction[]>([]);
+  const [triageLevel, setTriageLevel] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
 
   async function handleFile(file: File) {
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64 = reader.result as string;
-      setPreview(base64);
-      setStage("processing");
+    setPreview(URL.createObjectURL(file));
+    setStage("processing");
 
-      try {
-        const res = await fetch("/api/scan", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ image: base64 }),
-        });
-        const data = await res.json();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), SCAN_TIMEOUT_MS);
 
-        if (!res.ok) {
-          setErrorMsg(data.error ?? "Scan failed.");
-          setStage("error");
-          return;
-        }
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
 
-        setPredictions(data.predictions ?? []);
-        setTriage((data.triageLevel ?? "low") as TriageLevel);
-        setStage("result");
-      } catch {
-        setErrorMsg("Couldn't reach the model service. Check AI_MODEL_API_URL in .env.");
+      const res = await fetch("/api/scan", {
+        method: "POST",
+        body: formData,
+        signal: controller.signal,
+      });
+      const data = await res.json();
+
+      if (!res.ok || data.success === false) {
+        setErrorMsg(data.error ?? "Scan failed.");
         setStage("error");
+        return;
       }
-    };
-    reader.readAsDataURL(file);
+
+      setPredictions(data.top_3_predictions ?? []);
+      setTriageLevel(data.triage_level ?? "");
+      setStage("result");
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMsg(
+          "This scan timed out after 5 minutes. Your model service may be slow to respond, asleep (cold start), or unreachable — check AI_MODEL_API_URL and try again."
+        );
+      } else {
+        setErrorMsg("Couldn't reach the model service. Check AI_MODEL_API_URL in .env.");
+      }
+      setStage("error");
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
   function reset() {
@@ -76,6 +112,8 @@ export default function ScannerPage() {
     setPreview(null);
     setPredictions([]);
   }
+
+  const triage = triageDisplay(triageLevel);
 
   return (
     <PatientShell active="AI Scanner">
@@ -132,8 +170,10 @@ export default function ScannerPage() {
             </div>
             <div>
               <p className="font-display text-lg font-medium text-ink-900">Analyzing your photo…</p>
-              <p className="mt-1 text-sm text-ink-700/60">PocketDoc is doing what it <br />
-               does best — analyzing your image, please wait…</p>
+              <p className="mt-1 text-sm text-ink-700/60">
+                PocketDoc is doing what it <br />
+                does best — analyzing your image, please wait…
+              </p>
             </div>
           </Card>
         )}
@@ -159,18 +199,18 @@ export default function ScannerPage() {
                 <div className="flex-1">
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-lg font-medium text-ink-900">AI Result</h2>
-                    <Badge tone={triageCopy[triage].tone}>{triageCopy[triage].label}</Badge>
+                    <Badge tone={triage.tone}>{triage.label}</Badge>
                   </div>
-                  <p className="mt-2 text-sm text-ink-700/70">{triageCopy[triage].desc}</p>
+                  <p className="mt-2 text-sm text-ink-700/70">{triage.desc}</p>
                 </div>
               </div>
 
               <div className="mt-6 flex flex-col gap-3">
                 {predictions.slice(0, 3).map((p, i) => (
-                  <div key={p.label}>
+                  <div key={p.class_name}>
                     <div className="flex items-center justify-between text-sm">
                       <span className={i === 0 ? "font-medium text-ink-900" : "text-ink-700/70"}>
-                        {p.label}
+                        {p.class_name}
                       </span>
                       <span className="font-mono text-xs text-ink-700/60">
                         {Math.round(p.confidence * 100)}%

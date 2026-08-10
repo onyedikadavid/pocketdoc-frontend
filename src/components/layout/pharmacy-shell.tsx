@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LayoutGrid, PackageCheck, Truck, Pill, Bell } from "lucide-react";
 import { Container } from "@/components/ui/container";
+import { LogoutButton } from "@/components/layout/logout-button";
 
 const navItems = [
   { href: "/pharmacy/dashboard", label: "Queue", icon: LayoutGrid },
@@ -8,7 +9,15 @@ const navItems = [
   { href: "/pharmacy/dashboard", label: "Dispatch", icon: Truck },
 ];
 
-export function PharmacyShell({ children, active }: { children: React.ReactNode; active?: string }) {
+export function PharmacyShell({
+  children,
+  active,
+  userName,
+}: {
+  children: React.ReactNode;
+  active?: string;
+  userName?: string;
+}) {
   return (
     <div className="min-h-screen bg-navy-900">
       <header className="sticky top-0 z-40 border-b border-white/10 bg-navy-900/95 backdrop-blur">
@@ -36,9 +45,13 @@ export function PharmacyShell({ children, active }: { children: React.ReactNode;
               </Link>
             ))}
           </nav>
-          <button className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white">
-            <Bell size={16} />
-          </button>
+          <div className="flex items-center gap-3">
+            {userName && <span className="hidden text-sm font-medium text-white/80 sm:inline">{userName}</span>}
+            <button className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white">
+              <Bell size={16} />
+            </button>
+            <LogoutButton light />
+          </div>
         </Container>
       </header>
       <Container className="py-8">{children}</Container>

@@ -6,9 +6,9 @@ import {
   Pill,
   FileText,
   Bell,
-  Settings,
 } from "lucide-react";
 import { Container } from "@/components/ui/container";
+import { LogoutButton } from "@/components/layout/logout-button";
 
 const navItems = [
   { href: "/patient/dashboard", label: "Dashboard", icon: LayoutGrid },
@@ -21,9 +21,11 @@ const navItems = [
 export function PatientShell({
   children,
   active,
+  userName,
 }: {
   children: React.ReactNode;
   active?: string;
+  userName?: string;
 }) {
   return (
     <div className="min-h-screen bg-mist-100">
@@ -52,15 +54,13 @@ export function PatientShell({
             ))}
           </nav>
           <div className="flex items-center gap-3">
+            {userName && (
+              <span className="hidden text-sm font-medium text-ink-700 sm:inline">{userName}</span>
+            )}
             <button className="flex h-9 w-9 items-center justify-center rounded-full bg-mist-200 text-ink-700">
               <Bell size={16} />
             </button>
-            <Link
-              href="/patient/records"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-pine-700 text-sm font-medium text-white"
-            >
-              <Settings size={16} />
-            </Link>
+            <LogoutButton />
           </div>
         </Container>
         <div className="flex gap-1 overflow-x-auto border-t border-pine-100 px-4 py-2 md:hidden">
