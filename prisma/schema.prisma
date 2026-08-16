@@ -87,18 +87,19 @@ model PatientProfile {
 }
 
 model DoctorProfile {
-  id           String  @id @default(cuid())
-  userId       String  @unique
-  user         User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  specialty    String
-  licenseNo    String
-  bio          String?
-  yearsExp     Int     @default(0)
-  rating       Float   @default(0)
-  reviewCount  Int     @default(0)
-  consultFee   Int     @default(0)
-  verified     Boolean @default(false)
-  available    Boolean @default(true)
+  id            String  @id @default(cuid())
+  userId        String  @unique
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialty     String
+  licenseNo     String
+  licenseDocUrl String?
+  bio           String?
+  yearsExp      Int     @default(0)
+  rating        Float   @default(0)
+  reviewCount   Int     @default(0)
+  consultFee    Int     @default(0)
+  verified      Boolean @default(false)
+  available     Boolean @default(true)
 
   appointments  Appointment[]
   prescriptions Prescription[]
@@ -124,8 +125,14 @@ model Scan {
   // Response from the external AI model service (see AI_MODEL_API_URL)
   predictions Json
   triageLevel TriageLevel
+  // Grad-CAM explainability overlay (base64 JPEG data URI) and structured
+  // medical insights (meaning/causes/etc.) from the model service, if provided.
+  heatmapImage String? @db.Text
+  insights     Json?
   notes       String?
   createdAt   DateTime    @default(now())
+
+  appointments Appointment[]
 }
 
 model Appointment {
@@ -134,11 +141,14 @@ model Appointment {
   patient      PatientProfile    @relation(fields: [patientId], references: [id], onDelete: Cascade)
   doctorId     String
   doctor       DoctorProfile     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  scanId       String?
+  scan         Scan?             @relation(fields: [scanId], references: [id])
   type         ConsultationType
   status       AppointmentStatus @default(PENDING)
   scheduledAt  DateTime
   fee          Int
   reason       String?
+  intakeSummary Json?
   createdAt    DateTime          @default(now())
 
   consultation Consultation?

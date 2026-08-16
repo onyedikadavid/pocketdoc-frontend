@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Video, Mic, MicOff, PhoneOff, Plus, Trash2, FlaskConical, FileCheck } from "lucide-react";
+import { Video, Mic, MicOff, PhoneOff, Plus, Trash2, FlaskConical, FileCheck, ClipboardList, ScanLine, Sparkles, Image as ImageIcon } from "lucide-react";
 
 interface Med {
   name: string;
@@ -12,6 +12,21 @@ interface Med {
   frequency: string;
   duration: string;
 }
+
+interface IntakeSummary {
+  chief_complaint: string;
+  symptom_duration: string;
+  severity_scale: "LOW" | "MODERATE" | "HIGH" | "EMERGENCY";
+  suspected_category: string;
+  summary_notes: string;
+}
+
+const severityTone: Record<IntakeSummary["severity_scale"], "pine" | "amber" | "coral"> = {
+  LOW: "pine",
+  MODERATE: "amber",
+  HIGH: "coral",
+  EMERGENCY: "coral",
+};
 
 export function DoctorConsultationClient({
   appointmentId,
@@ -22,6 +37,11 @@ export function DoctorConsultationClient({
   patientAllergies,
   patientConditions,
   scanSummary,
+  scanImageUrl,
+  heatmapImage,
+  insightsMeaning,
+  reason,
+  intakeSummary,
 }: {
   appointmentId: string;
   patientId: string;
@@ -31,6 +51,11 @@ export function DoctorConsultationClient({
   patientAllergies: string[];
   patientConditions: string[];
   scanSummary: string | null;
+  scanImageUrl?: string | null;
+  heatmapImage?: string | null;
+  insightsMeaning?: string | null;
+  reason?: string | null;
+  intakeSummary?: IntakeSummary | null;
 }) {
   const router = useRouter();
   const [muted, setMuted] = useState(false);
@@ -40,6 +65,7 @@ export function DoctorConsultationClient({
   const [issued, setIssued] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [showHeatmap, setShowHeatmap] = useState(false);
 
   function updateMed(i: number, field: keyof Med, value: string) {
     setMeds((m) => m.map((med, idx) => (idx === i ? { ...med, [field]: value } : med)));
@@ -215,10 +241,63 @@ export function DoctorConsultationClient({
             <dd className="text-white">{patientConditions.length ? patientConditions.join(", ") : "None"}</dd>
           </div>
         </dl>
+
+        {intakeSummary && (
+          <div className="mt-5 rounded-xl border border-indigo-400/20 bg-indigo-500/10 p-3">
+            <div className="flex items-center gap-2">
+              <ClipboardList size={14} className="text-indigo-300" />
+              <p className="text-xs font-medium text-indigo-200">AI Pre-Consult Intake</p>
+              <Badge tone={severityTone[intakeSummary.severity_scale]} className="ml-auto">
+                {intakeSummary.severity_scale}
+              </Badge>
+            </div>
+            <dl className="mt-2 space-y-1 text-xs text-white/80">
+              <div><dt className="inline font-medium text-white">Complaint: </dt><dd className="inline">{intakeSummary.chief_complaint}</dd></div>
+              <div><dt className="inline font-medium text-white">Duration: </dt><dd className="inline">{intakeSummary.symptom_duration}</dd></div>
+              <div><dt className="inline font-medium text-white">Category: </dt><dd className="inline">{intakeSummary.suspected_category}</dd></div>
+              <div><dt className="inline font-medium text-white">Notes: </dt><dd className="inline">{intakeSummary.summary_notes}</dd></div>
+            </dl>
+          </div>
+        )}
+
+        {!intakeSummary && reason && (
+          <div className="mt-5 rounded-xl bg-white/5 p-3">
+            <p className="text-xs font-medium text-white/70">Booking note</p>
+            <p className="mt-1 whitespace-pre-line text-sm text-white">{reason}</p>
+          </div>
+        )}
+
         {scanSummary && (
           <div className="mt-5 rounded-xl bg-white/5 p-3">
-            <p className="text-xs font-medium text-white/70">Most recent AI scan</p>
+            <div className="flex items-center gap-2">
+              <ScanLine size={14} className="text-pine-300" />
+              <p className="text-xs font-medium text-white/70">AI skin scan</p>
+            </div>
             <p className="mt-1 text-sm text-white">{scanSummary}</p>
+
+            {(scanImageUrl || heatmapImage) && (
+              <>
+                <div className="mt-3 overflow-hidden rounded-lg">
+                  <img
+                    src={showHeatmap && heatmapImage ? heatmapImage : scanImageUrl ?? heatmapImage ?? ""}
+                    alt="Patient skin scan"
+                    className="h-40 w-full object-cover"
+                  />
+                </div>
+                {heatmapImage && (
+                  <button
+                    onClick={() => setShowHeatmap((v) => !v)}
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/5 py-2 text-xs font-medium text-pine-300 hover:bg-white/10"
+                  >
+                    {showHeatmap ? <ImageIcon size={12} /> : <Sparkles size={12} />}
+                    {showHeatmap ? "Show original" : "Show AI focus area"}
+                  </button>
+                )}
+              </>
+            )}
+            {insightsMeaning && (
+              <p className="mt-3 text-xs leading-relaxed text-white/60">{insightsMeaning}</p>
+            )}
           </div>
         )}
       </div>

@@ -103,21 +103,29 @@ export async function POST(req: NextRequest) {
 
     const data = await modelRes.json();
 
-    // Persist to scan history if a patient is logged in.
+    // Persist to scan history if a patient is logged in. Includes the
+    // Grad-CAM heatmap and structured medical insights, if the model
+    // service returned an `explanation` block.
     try {
       const session = await getSession();
       if (session?.role === "PATIENT" && session.profileId && data.top_3_predictions) {
         const bytes = Buffer.from(await file.arrayBuffer());
         const base64 = `data:${file.type};base64,${bytes.toString("base64")}`;
 
-        await prisma.scan.create({
+        const scan = await prisma.scan.create({
           data: {
             patientId: session.profileId,
             imageUrl: base64,
             predictions: data.top_3_predictions,
             triageLevel: triageToEnum(data.triage_level ?? "low"),
+            heatmapImage: data.explanation?.heatmap_image || null,
+            insights: data.explanation?.insights ?? undefined,
           },
         });
+
+        // Attach the created scan's id so the frontend can link a doctor
+        // booking to this specific scan (see /patient/doctors?scanId=...).
+        data.scan_id = scan.id;
       }
     } catch (persistErr) {
       // Don't fail the whole request if persistence fails — the result still renders.

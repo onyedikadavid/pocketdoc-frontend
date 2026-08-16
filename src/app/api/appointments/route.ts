@@ -39,21 +39,33 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { doctorId, type, scheduledAt, fee, reason } = body;
+    const { doctorId, type, scheduledAt, fee, reason, scanId, intakeSummary } = body;
 
     if (!doctorId || !type) {
       return NextResponse.json({ error: "doctorId and type are required." }, { status: 400 });
+    }
+
+    // If a scanId was passed (patient clicked "Connect to a doctor" from a
+    // scan result), verify it actually belongs to this patient before linking it.
+    let verifiedScanId: string | undefined;
+    if (scanId) {
+      const scan = await prisma.scan.findUnique({ where: { id: scanId } });
+      if (scan && scan.patientId === session.profileId) {
+        verifiedScanId = scanId;
+      }
     }
 
     const appointment = await prisma.appointment.create({
       data: {
         patientId: session.profileId,
         doctorId,
+        scanId: verifiedScanId,
         type: type === "video" ? "VIDEO" : "CHAT",
         status: "CONFIRMED",
         scheduledAt: scheduledAt ? new Date(scheduledAt) : new Date(),
         fee: fee ?? 0,
         reason,
+        intakeSummary: intakeSummary ?? undefined,
       },
     });
 

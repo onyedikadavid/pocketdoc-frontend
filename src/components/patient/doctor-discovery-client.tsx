@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Card, Badge } from "@/components/ui/card";
-import { Search, Star, Stethoscope, Sparkles, Baby, SlidersHorizontal } from "lucide-react";
+import { Search, Star, Stethoscope, Sparkles, Baby, SlidersHorizontal, ScanLine, MessageCircle } from "lucide-react";
 
 interface DoctorCard {
   id: string;
@@ -24,9 +24,14 @@ const specialtyFilters = [
   { label: "Pediatrician", icon: Baby },
 ];
 
-export function DoctorDiscoveryClient({ doctors }: { doctors: DoctorCard[] }) {
+export function DoctorDiscoveryClient({ doctors, scanId }: { doctors: DoctorCard[]; scanId?: string }) {
   const [query, setQuery] = useState("");
   const [specialty, setSpecialty] = useState("All");
+  const [hasPrecareSummary, setHasPrecareSummary] = useState(false);
+
+  useEffect(() => {
+    setHasPrecareSummary(!!sessionStorage.getItem("pocketdoc_precare_summary"));
+  }, []);
 
   const filtered = useMemo(() => {
     return doctors.filter((d) => {
@@ -38,6 +43,15 @@ export function DoctorDiscoveryClient({ doctors }: { doctors: DoctorCard[] }) {
 
   return (
     <>
+      {(scanId || hasPrecareSummary) && (
+        <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-pine-200 bg-pine-50 px-4 py-3 text-sm text-pine-800">
+          {scanId ? <ScanLine size={16} className="shrink-0" /> : <MessageCircle size={16} className="shrink-0" />}
+          {scanId
+            ? "Booking with your recent scan attached — the doctor will see your results."
+            : "Booking with your AI pre-consultation summary attached — the doctor will see it."}
+        </div>
+      )}
+
       <div className="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-700/40" />
@@ -72,7 +86,7 @@ export function DoctorDiscoveryClient({ doctors }: { doctors: DoctorCard[] }) {
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           {filtered.map((d) => (
-            <Link key={d.id} href={`/patient/doctors/${d.id}`}>
+            <Link key={d.id} href={scanId ? `/patient/doctors/${d.id}?scanId=${scanId}` : `/patient/doctors/${d.id}`}>
               <Card className="flex gap-4 p-5 transition-shadow hover:shadow-soft">
                 <img src={d.avatarUrl} alt={d.name} className="h-16 w-16 shrink-0 rounded-xl object-cover" />
                 <div className="flex-1">

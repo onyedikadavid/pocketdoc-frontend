@@ -77,13 +77,16 @@ mock data. Every read/write below is a real Prisma query.
 | Auth (signup/login/logout, role-gated middleware) | **Real.** Signed HTTP-only session cookie (`src/lib/session.ts`), scrypt password hashing (`src/lib/password.ts`), `src/middleware.ts` redirects unauthenticated/wrong-role visitors |
 | Doctor discovery + profile + booking | **Real.** Reads live `DoctorProfile` rows; booking creates a real `Appointment` |
 | Patient dashboard | **Real.** Upcoming appointment, recent scans, recent completed visits, active prescriptions — all live queries |
-| AI Skin Scanner | **Real UI + persistence.** Proxies to **your** `AI_MODEL_API_URL`; each result is saved to the `Scan` table for the logged-in patient (image stored as a base64 data URI in the DB for now — swap for Cloudinary/S3 once wired) |
+| AI Skin Scanner | **Real UI + persistence + explainability.** Proxies to **your** `AI_MODEL_API_URL`; each result (predictions, Grad-CAM heatmap, structured medical insights) is saved to the `Scan` table. "Show AI focus area" toggles between the original photo and the heatmap; insights render in an accordion. Scan photo itself is still stored as a base64 data URI in the DB — swap for Cloudinary/S3 once wired for images specifically |
+| AI pre-consultation chatbot (`/patient/chatbot`) | **Real.** Streams live from your FastAPI `/chat/stream` agent via `/api/chat`. Auto-starts with scan context if arrived from a scan result. When the agent calls `generate_doctor_intake_summary`, the structured summary renders as a card and is attached to the next booking automatically |
+| Doctor handoff (scan results / chat → doctor) | **Real.** "Connect to a doctor" from a scan result carries `scanId` through booking, linking that exact `Scan` row to the new `Appointment`. From the chatbot, the structured intake summary (or a transcript fallback) is attached the same way. The doctor's consultation workspace shows all of it — scan image/heatmap, insights, and the structured intake card |
 | Health records — Skin Log | **Real**, from the `Scan` table |
 | Health records — Account Settings | **Real.** Editable age/gender/allergies/chronic conditions/emergency contact, saved via `/api/patient/profile` |
-| Health records — Medical Documents | **Placeholder.** No file storage connected yet; UI shows the intended layout with sample rows |
+| Health records — Medical Documents | **Placeholder.** No general document storage connected yet; UI shows the intended layout with sample rows |
 | Patient onboarding | **Real.** Saves the medical profile via `/api/patient/profile` instead of just clicking through |
 | Doctor dashboard | **Real.** Schedule, pending requests, monthly earnings, rating — all from live `Appointment`/`DoctorProfile` data |
-| Doctor consultation workspace | **Real.** Loads the real patient (allergies, conditions, latest AI scan); the prescription builder writes a real `Prescription`, `LabOrder`(s), and `Consultation` row, and marks the appointment `COMPLETED` |
+| Doctor profile & settings (`/doctor/settings`) | **Real.** Doctors edit specialty, bio, years experience, consult fee, availability; upload a license/certification document via signed Cloudinary upload (`src/lib/cloudinary.ts`). Uploading does **not** auto-verify — no admin review UI yet, so verifying a doctor means flipping `verified` to `true` via Prisma Studio |
+| Doctor consultation workspace | **Real.** Loads the real patient (allergies, conditions), the scan linked to this specific appointment (or their latest scan as fallback) with heatmap toggle, and any AI pre-consult intake summary or booking note. Prescription builder writes a real `Prescription`, `LabOrder`(s), and `Consultation` row, and marks the appointment `COMPLETED` |
 | Patient consultation workspace | **Real data, UI-only live parts.** Loads the real appointment/doctor; shows the real visit summary + prescription once the doctor completes it. Chat/video panes are still local-state UI (see below) |
 | E-Pharmacy — Prescriptions / Checkout / Tracking | **Real.** Checkout creates a real `Order` from an active prescription (flat placeholder pricing — see `src/app/api/orders/route.ts`); tracking reads real order status |
 | Pharmacy portal | **Real.** Single-pharmacy-network demo: any pharmacy account sees the full order board (`PENDING → PROCESSING → DISPATCHED`) and can advance status, which patients see reflected in their own tracking view |
@@ -103,6 +106,25 @@ npx prisma db seed
 This creates 4 demo doctors and 1 demo pharmacy (`Green Cross Pharmacy`) so `/patient/doctors`
 and the pharmacy portal have something in them immediately. Demo login password for all of
 them: `Doctor123!` — change it before this goes further than a demo.
+
+### Connecting the AI pre-consultation chatbot & doctor handoff
+
+Two more env vars matter for this piece:
+
+- `NEXT_PUBLIC_FASTAPI_URL` — your FastAPI service's **base URL only** (e.g.
+  `https://your-service.onrender.com`, no trailing `/predict` or `/chat`). `/api/chat`
+  appends `/chat/stream` itself.
+- `INTAKE_WEBHOOK_SECRET` — already generated for you in `.env` in this build. Copy the
+  **exact same value** into your FastAPI service's environment (Render dashboard → your
+  service → Environment) under the same name. This is what lets `intake.py`'s
+  `POST /intake/transfer` endpoint authenticate when it pushes a structured intake summary
+  onto an appointment via `/api/intake/receive`.
+
+The realistic flow: the chatbot page already receives the structured intake summary
+directly over the SSE stream and attaches it to the booking itself — so in normal use, you
+don't strictly need `/intake/transfer` at all. That endpoint exists for the case where an
+appointment *already exists* and the backend agent wants to push an updated/late summary
+onto it directly, server-to-server, without going through the frontend.
 
 ## Structure
 

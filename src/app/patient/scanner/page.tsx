@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { PatientShell } from "@/components/layout/patient-shell";
 import { Card, Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { MedicalInsightsAccordion } from "@/components/patient/medical-insights-accordion";
 import {
   Upload,
   Camera,
@@ -14,8 +15,11 @@ import {
   AlertTriangle,
   Stethoscope,
   RefreshCcw,
+  Sparkles,
+  Image as ImageIcon,
+  MessageCircle,
 } from "lucide-react";
-import type { ModelPrediction } from "@/types";
+import type { ModelPrediction, MedicalInsights } from "@/types";
 
 type Stage = "capture" | "processing" | "result" | "error";
 type Tone = "coral" | "amber" | "pine" | "neutral";
@@ -65,6 +69,11 @@ export default function ScannerPage() {
   const [predictions, setPredictions] = useState<ModelPrediction[]>([]);
   const [triageLevel, setTriageLevel] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const [heatmapImage, setHeatmapImage] = useState<string>("");
+  const [explanationDesc, setExplanationDesc] = useState<string>("");
+  const [insights, setInsights] = useState<MedicalInsights | null>(null);
+  const [scanId, setScanId] = useState<string | null>(null);
+  const [showHeatmap, setShowHeatmap] = useState(false);
 
   async function handleFile(file: File) {
     setPreview(URL.createObjectURL(file));
@@ -92,6 +101,11 @@ export default function ScannerPage() {
 
       setPredictions(data.top_3_predictions ?? []);
       setTriageLevel(data.triage_level ?? "");
+      setHeatmapImage(data.explanation?.heatmap_image ?? "");
+      setExplanationDesc(data.explanation?.description ?? "");
+      setInsights(data.explanation?.insights ?? null);
+      setScanId(data.scan_id ?? null);
+      setShowHeatmap(false);
       setStage("result");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -111,9 +125,15 @@ export default function ScannerPage() {
     setStage("capture");
     setPreview(null);
     setPredictions([]);
+    setHeatmapImage("");
+    setInsights(null);
+    setScanId(null);
+    setShowHeatmap(false);
   }
 
   const triage = triageDisplay(triageLevel);
+  const doctorHref = scanId ? `/patient/doctors?scanId=${scanId}` : "/patient/doctors";
+  const displayedImage = showHeatmap && heatmapImage ? heatmapImage : preview;
 
   return (
     <PatientShell active="AI Scanner">
@@ -159,6 +179,13 @@ export default function ScannerPage() {
                 </div>
               ))}
             </div>
+
+            <button
+              onClick={() => (window.location.href = "/patient/chatbot")}
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-pine-100 bg-mist-100 py-3 text-sm font-medium text-pine-700 hover:bg-mist-200"
+            >
+              <MessageCircle size={15} /> Not sure? Talk to the AI assistant first
+            </button>
           </Card>
         )}
 
@@ -195,7 +222,14 @@ export default function ScannerPage() {
           <div className="mt-6 flex flex-col gap-6">
             <Card className="p-6">
               <div className="flex gap-5">
-                <img src={preview} alt="Scan" className="h-28 w-28 shrink-0 rounded-xl object-cover" />
+                <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl">
+                  <img src={displayedImage ?? preview} alt="Scan" className="h-full w-full object-cover" />
+                  {showHeatmap && (
+                    <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-medium text-white">
+                      AI focus
+                    </span>
+                  )}
+                </div>
                 <div className="flex-1">
                   <div className="flex items-center justify-between">
                     <h2 className="font-display text-lg font-medium text-ink-900">AI Result</h2>
@@ -204,6 +238,19 @@ export default function ScannerPage() {
                   <p className="mt-2 text-sm text-ink-700/70">{triage.desc}</p>
                 </div>
               </div>
+
+              {heatmapImage && (
+                <button
+                  onClick={() => setShowHeatmap((v) => !v)}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-pine-100 bg-pine-50/60 py-2.5 text-sm font-medium text-pine-700 hover:bg-pine-50"
+                >
+                  {showHeatmap ? <ImageIcon size={14} /> : <Sparkles size={14} />}
+                  {showHeatmap ? "Show original photo" : "Show AI focus area"}
+                </button>
+              )}
+              {showHeatmap && explanationDesc && (
+                <p className="mt-2 text-center text-xs text-ink-700/50">{explanationDesc}</p>
+              )}
 
               <div className="mt-6 flex flex-col gap-3">
                 {predictions.slice(0, 3).map((p, i) => (
@@ -235,9 +282,18 @@ export default function ScannerPage() {
               </div>
             </Card>
 
+            {insights && (
+              <div>
+                <h3 className="mb-3 px-1 font-display text-base font-medium text-ink-900">
+                  Understanding your result
+                </h3>
+                <MedicalInsightsAccordion insights={insights} />
+              </div>
+            )}
+
             <div className="flex gap-3">
-              <Button href="/patient/doctors" variant="coral" size="md" className="flex-1">
-                <Stethoscope size={16} /> Consult a dermatologist
+              <Button href={doctorHref} variant="coral" size="md" className="flex-1">
+                <Stethoscope size={16} /> Connect to a doctor
               </Button>
               <Button variant="secondary" size="md" onClick={reset}>
                 <RefreshCcw size={16} /> New scan

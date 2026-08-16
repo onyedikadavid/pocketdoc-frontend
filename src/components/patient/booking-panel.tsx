@@ -1,21 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MessageSquare, Video, Clock, CreditCard } from "lucide-react";
+import { MessageSquare, Video, Clock, CreditCard, ClipboardList } from "lucide-react";
 
 const slots = ["10:00 AM", "11:30 AM", "2:10 PM", "3:40 PM", "5:20 PM"];
+
+interface IntakeSummary {
+  chief_complaint: string;
+  symptom_duration: string;
+  severity_scale: "LOW" | "MODERATE" | "HIGH" | "EMERGENCY";
+  suspected_category: string;
+  summary_notes: string;
+}
 
 export function BookingPanel({
   doctorId,
   fee,
   isLoggedInPatient,
+  scanId,
 }: {
   doctorId: string;
   fee: number;
   isLoggedInPatient: boolean;
+  scanId?: string;
 }) {
   const router = useRouter();
   const [type, setType] = useState<"chat" | "video">("video");
@@ -23,6 +33,34 @@ export function BookingPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [appointmentId, setAppointmentId] = useState<string | null>(null);
+  const [intakeSummary, setIntakeSummary] = useState<IntakeSummary | null>(null);
+  const [precareTranscript, setPrecareTranscript] = useState<string | null>(null);
+
+  // Pull anything the pre-consultation chatbot left behind (see
+  // src/app/patient/chatbot/page.tsx) — a structured intake summary if the
+  // agent generated one, otherwise a plain transcript fallback.
+  useEffect(() => {
+    const rawSummary = sessionStorage.getItem("pocketdoc_intake_summary");
+    if (rawSummary) {
+      try {
+        setIntakeSummary(JSON.parse(rawSummary));
+      } catch {
+        // ignore malformed cache
+      }
+    }
+    const transcript = sessionStorage.getItem("pocketdoc_precare_summary");
+    if (transcript) setPrecareTranscript(transcript);
+  }, []);
+
+  function buildReason(): string {
+    if (intakeSummary) {
+      return `AI Pre-Consult Intake — ${intakeSummary.chief_complaint} (${intakeSummary.severity_scale}, ${intakeSummary.symptom_duration}). ${intakeSummary.summary_notes}`;
+    }
+    if (precareTranscript) {
+      return `AI Pre-Consult Summary:\n${precareTranscript}`;
+    }
+    return `${type === "video" ? "Video" : "Chat"} consult booked for ${slot}`;
+  }
 
   async function confirmBooking() {
     if (!isLoggedInPatient) {
@@ -40,7 +78,9 @@ export function BookingPanel({
           type,
           scheduledAt: new Date().toISOString(),
           fee,
-          reason: `${type === "video" ? "Video" : "Chat"} consult booked for ${slot}`,
+          reason: buildReason(),
+          scanId: scanId || undefined,
+          intakeSummary: intakeSummary || undefined,
         }),
       });
       const data = await res.json();
@@ -49,6 +89,9 @@ export function BookingPanel({
         return;
       }
       setAppointmentId(data.id);
+      // Clear so a later, unrelated booking doesn't inherit this context.
+      sessionStorage.removeItem("pocketdoc_intake_summary");
+      sessionStorage.removeItem("pocketdoc_precare_summary");
     } catch {
       setError("Something went wrong. Try again.");
     } finally {
@@ -61,6 +104,19 @@ export function BookingPanel({
       {!appointmentId ? (
         <>
           <h2 className="font-display text-lg font-medium text-ink-900">Book a consultation</h2>
+
+          {(intakeSummary || precareTranscript || scanId) && (
+            <div className="mt-3 flex items-start gap-2 rounded-xl border border-pine-200 bg-pine-50 p-3">
+              <ClipboardList size={14} className="mt-0.5 shrink-0 text-pine-700" />
+              <p className="text-xs text-pine-800">
+                {intakeSummary
+                  ? `AI intake attached: ${intakeSummary.chief_complaint}`
+                  : scanId
+                  ? "Your scan results will be attached to this booking."
+                  : "Your AI chat summary will be attached to this booking."}
+              </p>
+            </div>
+          )}
 
           <div className="mt-4 flex gap-2">
             <button

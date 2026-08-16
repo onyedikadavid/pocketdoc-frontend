@@ -64,14 +64,14 @@ export default async function PatientDashboardPage() {
             <ArrowRight size={16} className="mt-4 text-pine-600 transition-transform group-hover:translate-x-1" />
           </Card>
         </Link>
-        <Link href="/patient/doctors" className="group">
+        <Link href="/patient/chatbot" className="group">
           <Card className="flex h-full flex-col justify-between p-6 transition-shadow hover:shadow-soft">
             <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600">
               <Stethoscope size={20} />
             </span>
             <div className="mt-6">
               <p className="font-medium text-ink-900">Talk to Doctor</p>
-              <p className="mt-1 text-sm text-ink-700/60">Chat or video, 24/7</p>
+              <p className="mt-1 text-sm text-ink-700/60">Start with the AI assistant, then connect</p>
             </div>
             <ArrowRight size={16} className="mt-4 text-pine-600 transition-transform group-hover:translate-x-1" />
           </Card>

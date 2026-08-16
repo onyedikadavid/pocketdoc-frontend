@@ -8,8 +8,15 @@ import { BookingPanel } from "@/components/patient/booking-panel";
 
 export const dynamic = "force-dynamic";
 
-export default async function DoctorProfilePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function DoctorProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ scanId?: string }>;
+}) {
   const { id } = await params;
+  const { scanId } = await searchParams;
   const doctor = await prisma.doctorProfile.findUnique({
     where: { id },
     include: { user: { select: { name: true, avatarUrl: true } } },
@@ -54,6 +61,7 @@ export default async function DoctorProfilePage({ params }: { params: Promise<{ 
           doctorId={doctor.id}
           fee={doctor.consultFee}
           isLoggedInPatient={session?.role === "PATIENT"}
+          scanId={scanId}
         />
       </div>
     </PatientShell>

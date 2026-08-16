@@ -5,8 +5,13 @@ import { DoctorDiscoveryClient } from "@/components/patient/doctor-discovery-cli
 
 export const dynamic = "force-dynamic";
 
-export default async function DoctorDiscoveryPage() {
+export default async function DoctorDiscoveryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ scanId?: string }>;
+}) {
   const session = await getSession();
+  const { scanId } = await searchParams;
 
   const doctors = await prisma.doctorProfile.findMany({
     include: { user: { select: { name: true, avatarUrl: true } } },
@@ -31,7 +36,7 @@ export default async function DoctorDiscoveryPage() {
     <PatientShell active="Find Doctors" userName={session?.name}>
       <h1 className="font-display text-2xl font-medium text-ink-900">Find a doctor</h1>
       <p className="mt-1 text-sm text-ink-700/70">Board-certified specialists, available now.</p>
-      <DoctorDiscoveryClient doctors={formatted} />
+      <DoctorDiscoveryClient doctors={formatted} scanId={scanId} />
     </PatientShell>
   );
 }

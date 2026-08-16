@@ -1,11 +1,12 @@
 import Link from "next/link";
-import { LayoutGrid, Video, Wallet, Stethoscope, Bell } from "lucide-react";
+import { LayoutGrid, Wallet, Stethoscope, Bell, Settings } from "lucide-react";
 import { Container } from "@/components/ui/container";
 import { LogoutButton } from "@/components/layout/logout-button";
 
 const navItems = [
   { href: "/doctor/dashboard", label: "Dashboard", icon: LayoutGrid },
   { href: "/doctor/dashboard", label: "Earnings", icon: Wallet },
+  { href: "/doctor/settings", label: "Settings", icon: Settings },
 ];
 
 export function DoctorShell({
