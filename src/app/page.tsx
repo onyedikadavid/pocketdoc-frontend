@@ -71,11 +71,11 @@ export default function LandingPage() {
               specialist — all before you'd have finished waiting in a clinic lobby.
             </p>
             <div className="mt-8 flex flex-wrap gap-4">
-              <Button href="/patient/scanner" variant="coral" size="lg">
-                <ScanLine size={18} /> Scan skin condition now
+              <Button href="/auth/role" variant="coral" size="lg">
+                <ScanLine size={18} /> Sign up to get started
               </Button>
-              <Button href="/patient/doctors" variant="outline-light" size="lg">
-                Book a doctor
+              <Button href="/auth/login" variant="outline-light" size="lg">
+                Sign in
               </Button>
             </div>
           </div>
