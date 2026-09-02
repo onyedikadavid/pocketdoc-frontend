@@ -287,7 +287,7 @@ export function DoctorConsultationClient({
                 {heatmapImage && (
                   <button
                     onClick={() => setShowHeatmap((v) => !v)}
-                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/5 py-2 text-xs font-medium text-pine-300 hover:bg-white/10"
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-pine-600 py-2 text-xs font-medium text-white transition-colors hover:bg-pine-500"
                   >
                     {showHeatmap ? <ImageIcon size={12} /> : <Sparkles size={12} />}
                     {showHeatmap ? "Show original" : "Show AI focus area"}

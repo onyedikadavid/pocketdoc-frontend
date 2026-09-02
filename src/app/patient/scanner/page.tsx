@@ -1,28 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { PatientShell } from "@/components/layout/patient-shell";
-import { Card, Badge } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { MedicalInsightsAccordion } from "@/components/patient/medical-insights-accordion";
-import {
-  Upload,
-  Camera,
-  Sun,
-  Ruler,
-  Focus,
-  ScanLine,
-  AlertTriangle,
-  Stethoscope,
-  RefreshCcw,
-  Sparkles,
-  Image as ImageIcon,
-  MessageCircle,
-} from "lucide-react";
-import type { ModelPrediction, MedicalInsights } from "@/types";
+import { Upload, Camera, Sun, Ruler, Focus, AlertTriangle, RefreshCcw, MessageCircle } from "lucide-react";
 
-type Stage = "capture" | "processing" | "result" | "error";
-type Tone = "coral" | "amber" | "pine" | "neutral";
+type Stage = "capture" | "processing" | "error";
 
 // How long to wait for the model before giving up and showing a timeout error.
 const SCAN_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
@@ -33,47 +18,12 @@ const guidelines = [
   { icon: Focus, text: "Keep the area in sharp focus, fill the frame" },
 ];
 
-// Normalizes whatever string your FastAPI sends (e.g. "Low Risk", "Urgent",
-// "High Risk") into a badge tone + short label, without hardcoding an exact
-// enum — safe even if your model's wording changes later.
-function triageDisplay(raw: string): { label: string; tone: Tone; desc: string } {
-  const s = raw.toLowerCase();
-  if (s.includes("urgent") || s.includes("high")) {
-    return {
-      label: raw,
-      tone: "coral",
-      desc: "We recommend consulting a dermatologist as soon as possible.",
-    };
-  }
-  if (s.includes("moderate") || s.includes("medium")) {
-    return {
-      label: raw,
-      tone: "amber",
-      desc: "Worth a specialist review within the next few days.",
-    };
-  }
-  if (s.includes("low")) {
-    return {
-      label: raw,
-      tone: "pine",
-      desc: "Monitor at home; consult a doctor if it persists or worsens.",
-    };
-  }
-  return { label: raw || "Unknown", tone: "neutral", desc: "Confirm this result with a specialist." };
-}
-
 export default function ScannerPage() {
+  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("capture");
   const [preview, setPreview] = useState<string | null>(null);
-  const [predictions, setPredictions] = useState<ModelPrediction[]>([]);
-  const [triageLevel, setTriageLevel] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
-  const [heatmapImage, setHeatmapImage] = useState<string>("");
-  const [explanationDesc, setExplanationDesc] = useState<string>("");
-  const [insights, setInsights] = useState<MedicalInsights | null>(null);
-  const [scanId, setScanId] = useState<string | null>(null);
-  const [showHeatmap, setShowHeatmap] = useState(false);
 
   async function handleFile(file: File) {
     setPreview(URL.createObjectURL(file));
@@ -99,14 +49,17 @@ export default function ScannerPage() {
         return;
       }
 
-      setPredictions(data.top_3_predictions ?? []);
-      setTriageLevel(data.triage_level ?? "");
-      setHeatmapImage(data.explanation?.heatmap_image ?? "");
-      setExplanationDesc(data.explanation?.description ?? "");
-      setInsights(data.explanation?.insights ?? null);
-      setScanId(data.scan_id ?? null);
-      setShowHeatmap(false);
-      setStage("result");
+      // The scan is saved server-side (see /api/scan) and the result now
+      // lives in the AI chat, not on this page — the chatbot fetches the
+      // full scan (image, heatmap, predictions, insights) by scanId and
+      // opens the conversation already primed with it.
+      if (data.scan_id) {
+        router.push(`/patient/chatbot?scanId=${data.scan_id}`);
+      } else {
+        // Persistence failed server-side for some reason — don't strand the
+        // person on a dead end, just drop them into a general chat instead.
+        router.push("/patient/chatbot");
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
         setErrorMsg(
@@ -124,23 +77,16 @@ export default function ScannerPage() {
   function reset() {
     setStage("capture");
     setPreview(null);
-    setPredictions([]);
-    setHeatmapImage("");
-    setInsights(null);
-    setScanId(null);
-    setShowHeatmap(false);
+    setErrorMsg("");
   }
-
-  const triage = triageDisplay(triageLevel);
-  const doctorHref = scanId ? `/patient/doctors?scanId=${scanId}` : "/patient/doctors";
-  const displayedImage = showHeatmap && heatmapImage ? heatmapImage : preview;
 
   return (
     <PatientShell active="AI Scanner">
       <div className="mx-auto max-w-2xl">
         <h1 className="font-display text-2xl font-medium text-ink-900">AI Skin Scanner</h1>
         <p className="mt-1 text-sm text-ink-700/70">
-          Upload a photo for an instant AI-assisted triage.
+          Upload a photo for an instant AI-assisted triage — the AI assistant will walk you
+          through the result.
         </p>
 
         {stage === "capture" && (
@@ -181,7 +127,7 @@ export default function ScannerPage() {
             </div>
 
             <button
-              onClick={() => (window.location.href = "/patient/chatbot")}
+              onClick={() => router.push("/patient/chatbot")}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-pine-100 bg-mist-100 py-3 text-sm font-medium text-pine-700 hover:bg-mist-200"
             >
               <MessageCircle size={15} /> Not sure? Talk to the AI assistant first
@@ -216,90 +162,6 @@ export default function ScannerPage() {
               <RefreshCcw size={14} /> Try again
             </Button>
           </Card>
-        )}
-
-        {stage === "result" && preview && (
-          <div className="mt-6 flex flex-col gap-6">
-            <Card className="p-6">
-              <div className="flex gap-5">
-                <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-xl">
-                  <img src={displayedImage ?? preview} alt="Scan" className="h-full w-full object-cover" />
-                  {showHeatmap && (
-                    <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-medium text-white">
-                      AI focus
-                    </span>
-                  )}
-                </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-display text-lg font-medium text-ink-900">AI Result</h2>
-                    <Badge tone={triage.tone}>{triage.label}</Badge>
-                  </div>
-                  <p className="mt-2 text-sm text-ink-700/70">{triage.desc}</p>
-                </div>
-              </div>
-
-              {heatmapImage && (
-                <button
-                  onClick={() => setShowHeatmap((v) => !v)}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-pine-100 bg-pine-50/60 py-2.5 text-sm font-medium text-pine-700 hover:bg-pine-50"
-                >
-                  {showHeatmap ? <ImageIcon size={14} /> : <Sparkles size={14} />}
-                  {showHeatmap ? "Show original photo" : "Show AI focus area"}
-                </button>
-              )}
-              {showHeatmap && explanationDesc && (
-                <p className="mt-2 text-center text-xs text-ink-700/50">{explanationDesc}</p>
-              )}
-
-              <div className="mt-6 flex flex-col gap-3">
-                {predictions.slice(0, 3).map((p, i) => (
-                  <div key={p.class_name}>
-                    <div className="flex items-center justify-between text-sm">
-                      <span className={i === 0 ? "font-medium text-ink-900" : "text-ink-700/70"}>
-                        {p.class_name}
-                      </span>
-                      <span className="font-mono text-xs text-ink-700/60">
-                        {Math.round(p.confidence * 100)}%
-                      </span>
-                    </div>
-                    <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-mist-200">
-                      <div
-                        className={`h-full rounded-full ${i === 0 ? "bg-pine-700" : "bg-pine-300"}`}
-                        style={{ width: `${Math.round(p.confidence * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="mt-6 flex items-start gap-2 rounded-xl bg-mist-100 p-3">
-                <ScanLine size={14} className="mt-0.5 shrink-0 text-ink-700/60" />
-                <p className="text-xs leading-relaxed text-ink-700/60">
-                  This AI result is a triage aid, not a diagnosis. Confirm with a licensed
-                  dermatologist before starting any treatment.
-                </p>
-              </div>
-            </Card>
-
-            {insights && (
-              <div>
-                <h3 className="mb-3 px-1 font-display text-base font-medium text-ink-900">
-                  Understanding your result
-                </h3>
-                <MedicalInsightsAccordion insights={insights} />
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <Button href={doctorHref} variant="coral" size="md" className="flex-1">
-                <Stethoscope size={16} /> Connect to a doctor
-              </Button>
-              <Button variant="secondary" size="md" onClick={reset}>
-                <RefreshCcw size={16} /> New scan
-              </Button>
-            </div>
-          </div>
         )}
       </div>
     </PatientShell>

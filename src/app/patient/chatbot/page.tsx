@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { PatientShell } from "@/components/layout/patient-shell";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ScanResultCard, type ScanDisplayData } from "@/components/patient/scan-result-card";
+import { MarkdownLite } from "@/components/patient/markdown-lite";
 import {
   Send,
   Bot,
@@ -88,6 +90,7 @@ function ChatbotInner() {
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [scanContext, setScanContext] = useState<ScanContext | null>(null);
+  const [scanData, setScanData] = useState<ScanDisplayData | null>(null);
   const [scanLabel, setScanLabel] = useState<string>("");
   const [chatError, setChatError] = useState<ChatError | null>(null);
   const [lastFailedText, setLastFailedText] = useState<string | null>(null);
@@ -98,7 +101,7 @@ function ChatbotInner() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, intakeSummary, chatError]);
+  }, [messages, intakeSummary, chatError, scanData]);
 
   // Load scan context if arriving from a scan result, then auto-start the conversation.
   useEffect(() => {
@@ -116,6 +119,16 @@ function ChatbotInner() {
           top_prediction: { class_name: label, confidence: top?.confidence ?? 0 },
           triage_level: scan.triageLevel,
           explanation: { insights: { meaning: scan.insights?.meaning ?? "" } },
+        });
+        setScanData({
+          imageUrl: scan.imageUrl,
+          heatmapImage: scan.heatmapImage ?? null,
+          predictions: predictions.map((p) => ({
+            class_name: p.class_name ?? p.label ?? "Unknown",
+            confidence: p.confidence,
+          })),
+          triageLevel: scan.triageLevel,
+          insights: scan.insights ?? null,
         });
       } catch {
         // Non-fatal — chat still works without scan context.
@@ -264,6 +277,15 @@ function ChatbotInner() {
 
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col overflow-hidden">
           <div className="flex-1 space-y-6 overflow-y-auto px-2 py-6">
+            {scanData && (
+              <div className="flex items-start gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-pine-50 text-pine-700">
+                  <Bot size={16} />
+                </span>
+                <ScanResultCard scan={scanData} />
+              </div>
+            )}
+
             {!hasContent && (
               <div className="flex items-start gap-3">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-pine-50 text-pine-700">
@@ -294,9 +316,13 @@ function ChatbotInner() {
                           : "pt-1 text-ink-900"
                       }`}
                     >
-                      {m.content || (streaming && isLastAssistant ? (
-                        <Loader2 size={14} className="animate-spin text-ink-700/40" />
-                      ) : "")}
+                      {m.content ? (
+                        m.role === "assistant" ? <MarkdownLite text={m.content} /> : m.content
+                      ) : (
+                        streaming && isLastAssistant ? (
+                          <Loader2 size={14} className="animate-spin text-ink-700/40" />
+                        ) : ""
+                      )}
                     </div>
                   </div>
 
